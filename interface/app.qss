@@ -1,0 +1,109 @@
+QWidget {
+    background-color: white;
+    border-radius: 20px;
+    font-family: 'Raleway'
+}
+
+
+QPushButton {
+    background-color: #e66347;
+    color: white;
+}
+QPushButton:pressed {
+    background-color: #c45a40; 
+}
+
+#modeButton {
+    height: 80px;
+    width: 50px;
+    font-size : 20px
+}
+
+#infoButton, #settingsButton {
+    background-color: #4bd29b;
+}
+#infoButton:pressed, #settingsButton:pressed {
+    background-color: #37986fff; 
+}
+
+
+
+
+#recordButton {
+    background-color: none;
+}
+
+
+#R-scan {
+    color: gray;
+    font-size: 24px;
+    margin: 0;
+}
+
+
+
+#gl {
+    border-radius : 10px;
+    padding : 20px;
+}
+
+#title {
+    background-color : #e66347;
+    color: white;
+    font-size: 20px;
+    margin: 0;
+}
+
+
+#freq {
+    background: #e66347;
+    color: white;
+}
+
+
+#freqSpin {
+    color : black;
+    border-radius : 20px;
+    height : 50px;
+    font-size : 20px
+}
+
+
+#freqPlus, #freqMinus {
+    font-family : 'Raleway';
+    width: 150px;
+    height: 50px;
+    border-radius: 12px;
+    background: gray;
+    font-size: 80px;
+}
+
+QCheckBox#powerSwitch::indicator {
+    width: 76px;
+    height: 40px;
+    border: none;
+}
+
+QCheckBox#powerSwitch::indicator {
+    width: 76px;                  /* same as fixed size in code */
+    height: 40px;
+    border: none;
+}
+
+/* OFF */
+QCheckBox#powerSwitch::indicator:unchecked {
+    image: url("icons/switch_off.svg");
+}
+
+/* ON */
+QCheckBox#powerSwitch::indicator:checked {
+    image: url("icons/switch_on.svg");
+}
+QCheckBox#powerSwitch::indicator:unchecked {
+    image: url("icons/switch_off.svg");
+}
+
+/* ON */
+QCheckBox#powerSwitch::indicator:checked {
+    image: url("icons/switch_on.svg");
+}
