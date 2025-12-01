@@ -4,18 +4,18 @@
 import serial
 import serial.tools.list_ports as detect_ports
 
-DEVICE_NAME = "Périphérique série USB"
-
 def printDevicesConnected() -> None:
     serial_ports = detect_ports.comports()
     for port in serial_ports:
         print(port.description)
 
 def getDevicesConnected() -> list:
+    """Retourne les ports détectés"""
     serial_ports = detect_ports.comports()
     return [port for port in serial_ports]
 
 def createSerialConnection(deviceName : str, baud : int, timeout : float) -> serial.Serial:
+    """Lit un périphérique usb à l'ordinateur"""
     devices = getDevicesConnected()
     for device in devices:
         str_device = str(device)
@@ -28,15 +28,16 @@ def createSerialConnection(deviceName : str, baud : int, timeout : float) -> ser
         raise Exception("Device Not Found")
 
 def getPortConnected(ser : serial.Serial) -> str:
+    """Retournes les ports synchronisés du périphérique"""
     return ser.port
 
 def send_bytes(bytes_string : str, ser : serial.Serial):
+    """Envoie une trame données au capteur"""
     packet = bytearray.fromhex(bytes_string)
     ser.write(packet)
 
-if __name__ == '__main__':
-    printDevicesConnected()
-    ser = createSerialConnection(DEVICE_NAME, baud=115200, timeout=5)
+def getAllSensorData(ser : serial.Serial):
+    """Récupère les données du capteur"""
     send_bytes("D0 00 00 44 01 04 04 00", ser)
     output  = ser.read(2815)
     print(len(output))
@@ -45,24 +46,17 @@ if __name__ == '__main__':
     timeStamp = int.from_bytes(output[0+offset:3+offset],"little", signed=False)
     NbAquisition = int.from_bytes(output[4+offset:5+offset],"little", signed=False)
     NbCellule = output[6+offset]
-
-    print("TimeStamp (ms) : ", timeStamp)
-    print("NbAquisition : ", NbAquisition)
-    print("NbCapteur : ", NbCellule)
-
-    Data = {}
-
-    # for i in range(NbCellule):
-    #     Data["cellule {}".format(i)] = []
-    #     for  j in range(NbAquisition):
-    #         Data["cellule {}".format(i)].append(int.from_bytes(output[15+j*4+i*20*4:14+(j+1)*4+i*20*4],"little", signed=True))
+    
+    data = {}
 
     for i in range(NbAquisition):
-        Data["mesure {}".format(i)] = [[0 for k in range(7)] for i in range(5)]
+        data["mesure {}".format(i)] = []
         for  j in range(NbCellule):
-            Data["mesure {}".format(i)][][] = int.from_bytes(output[15+i*4+j*20*4:14+(i+1)*4+j*20*4],"little", signed=True)
+            data["mesure {}".format(i)].append(int.from_bytes(output[15+i*4+j*20*4:14+(i+1)*4+j*20*4],"little", signed=True))
 
-    print(Data)
+    return data
 
-    with open("out.txt", "wb") as f:
-        f.write(output)
+if __name__ == '__main__':
+    printDevicesConnected()
+    ser = createSerialConnection("Périphérique série USB", baud=115200, timeout=5)
+    print(getAllSensorData())
