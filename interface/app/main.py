@@ -1,24 +1,19 @@
-from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import (
     QApplication, 
     QMainWindow, 
     QWidget,
-    QApplication,
+    QSlider,
     QHBoxLayout,
     QLabel,
-    QMainWindow,
     QPushButton,
     QDoubleSpinBox,
-    QStackedLayout,
     QVBoxLayout,
-    QWidget,
-    QToolButton,
     QCheckBox,
     QSizePolicy
 )
-from PySide6.QtCore import QFile, QSize, Qt
-from PySide6.QtUiTools import QUiLoader
-from PySide6.QtGui import QFontDatabase, QResizeEvent, QIcon, QPixmap
+from interface.custom_widgets.VideoFrame import VideoFrame
+from PySide6.QtCore import QSize, Qt, Signal, Slot
+from PySide6.QtGui import QFontDatabase, QIcon, QPixmap
 
 #app = QApplication()
 #loader = QUiLoader()
@@ -27,9 +22,8 @@ from PySide6.QtGui import QFontDatabase, QResizeEvent, QIcon, QPixmap
 #file.close()
 
 
-with open('app.qss', "r", encoding="utf-8") as f:
+with open('interface/app/app.qss', "r", encoding="utf-8") as f:
     styles = f.read()
-
 
 
 class MainWindow(QMainWindow):
@@ -50,7 +44,7 @@ class MainWindow(QMainWindow):
 
         logo = QLabel()
         logo = QLabel()
-        pixmap = QPixmap("icons/logo.png")
+        pixmap = QPixmap("interface/icons/logo.png")
         logo.setPixmap(pixmap)
         logo.setScaledContents(True)
         logo.setMaximumSize(90, 90) 
@@ -78,24 +72,24 @@ class MainWindow(QMainWindow):
 
         download_button = QPushButton()
         btns.append(download_button)
-        download_button.setIcon(QIcon("icons/download.png"))
+        download_button.setIcon(QIcon("interface/icons/download.png"))
         download_button.setToolTip("Download")
 
         screenshot_button = QPushButton()
         btns.append(screenshot_button)
-        screenshot_button.setIcon(QIcon("icons/screenshot.png"))
+        screenshot_button.setIcon(QIcon("interface/icons/screenshot.png"))
         screenshot_button.setToolTip("Screenshot")
 
         saved_clips_button = QPushButton()
         btns.append(saved_clips_button)
-        saved_clips_button.setIcon(QIcon("icons/bookmark.png"))
+        saved_clips_button.setIcon(QIcon("interface/icons/bookmark.png"))
         saved_clips_button.setToolTip("Saved clips")
 
 
         info_button = QPushButton()
         btns.append(info_button)
         info_button.setObjectName("infoButton")
-        info_button.setIcon(QIcon("icons/info.png"))
+        info_button.setIcon(QIcon("interface/icons/info.png"))
         info_button.setToolTip("Info")
 
 
@@ -120,19 +114,16 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.left_container)
 
 
-        gl = QOpenGLWidget()
-        gl.setAutoFillBackground(False)
-        gl_container = QWidget()
-        gl_container.setObjectName("gl")
-        gl_layout = QVBoxLayout()
-        gl_layout.setContentsMargins(0, 0, 0, 0)
-        gl_layout.setSpacing(0)
-        gl_container.setAttribute(Qt.WA_StyledBackground, True)
-        gl.setAttribute(Qt.WA_StyledBackground, True)
-        gl_layout.addWidget(gl)
-        gl_container.setLayout(gl_layout)
-
-        layout.addWidget(gl_container)
+        video_frame = VideoFrame()
+        video_frame.setObjectName("videoFrame")
+        video_container = QWidget()
+        video_container.setObjectName("videoContainer")
+        video_layout = QVBoxLayout()
+        video_layout.setContentsMargins(0, 0, 0, 0)
+        video_layout.setSpacing(0)
+        video_layout.addWidget(video_frame)
+        video_container.setLayout(video_layout)
+        layout.addWidget(video_container)
 
 
         self.right_container = QWidget()
@@ -144,13 +135,17 @@ class MainWindow(QMainWindow):
         settings_button = QPushButton()
         settings_button.setObjectName("settingsButton")
         btns.append(settings_button)
-        settings_button.setIcon(QIcon("icons/settings.png"))
+        settings_button.setIcon(QIcon("interface/icons/settings.png"))
         settings_button.setToolTip("Settings")
 
+        alpha_slider = QSlider()
+        alpha_slider.setMinimum(0)
+        alpha_slider.setMaximum(100)
+        alpha_slider.setObjectName("alphaSlider")
+        alpha_slider.valueChanged.connect(lambda value: video_frame.setAlpha(value / 100.0))
 
-
-        record_icon = QIcon("icons/record.png")
-        stop_icon = QIcon("icons/stop.png")
+        record_icon = QIcon("interface/icons/record.png")
+        stop_icon = QIcon("interface/icons/stop.png")
 
 
         record_button = QPushButton()
@@ -160,15 +155,15 @@ class MainWindow(QMainWindow):
         record_button.setIcon(record_icon)
         record_button.setToolTip("Record")
 
-        def toggle_recording(checked):
+        def toggle_recording(checked, video_frame):
             if checked:
                 record_button.setIcon(stop_icon)
-                # start your recording logic here
+                video_frame.startRecording()
             else:
                 record_button.setIcon(record_icon)
-                # stop your recording logic here
+                video_frame.stopRecording()
 
-        record_button.toggled.connect(toggle_recording)
+        record_button.toggled.connect(lambda checked: toggle_recording(checked, video_frame))
 
         freq_container = QWidget()
         freq_container.setObjectName('freqContainer')
@@ -232,6 +227,8 @@ class MainWindow(QMainWindow):
         self.right_bar.addWidget(record_button, 0, Qt.AlignCenter)
         self.right_bar.addStretch(2)
 
+        self.right_bar.addWidget(alpha_slider, 0, Qt.AlignCenter)
+
         self.right_bar.addWidget(freq_container, 0, Qt.AlignCenter)
         self.right_bar.addWidget(plusBtn, 0, Qt.AlignCenter)
         self.right_bar.addWidget(minusBtn, 0, Qt.AlignCenter)
@@ -269,10 +266,10 @@ class MainWindow(QMainWindow):
 
 app = QApplication()
 app.setApplicationName("R-Scan")
-app.setWindowIcon(QIcon("icons/logo.png"))
+app.setWindowIcon(QIcon("interface/icons/logo.png"))
 
 
-font_path = "fonts/Raleway/static/Raleway-bold.ttf"  # <-- Use the correct path to your font
+font_path = "interface/fonts/Raleway/static/Raleway-bold.ttf"  # <-- Use the correct path to your font
 font_id = QFontDatabase.addApplicationFont(font_path)
 
 

@@ -3,7 +3,7 @@
 # By Ydris ROQUEL
 import serial
 import serial.tools.list_ports as detect_ports
-
+import time
 def printDevicesConnected() -> None:
     serial_ports = detect_ports.comports()
     for port in serial_ports:
@@ -46,17 +46,22 @@ def getAllSensorData(ser : serial.Serial):
     timeStamp = int.from_bytes(output[0+offset:3+offset],"little", signed=False)
     NbAquisition = int.from_bytes(output[4+offset:5+offset],"little", signed=False)
     NbCellule = output[6+offset]
-    
-    data = {}
+    print(NbAquisition,NbCellule)
+    data = []
 
     for i in range(NbAquisition):
-        data["mesure {}".format(i)] = []
+        data.append([])
         for  j in range(NbCellule):
-            data["mesure {}".format(i)].append(int.from_bytes(output[15+i*4+j*20*4:14+(i+1)*4+j*20*4],"little", signed=True))
-
-    return data
+            data[i].append(int.from_bytes(output[15+i*4+j*NbAquisition*4:14+(i+1)*4+j*NbAquisition*4],"little", signed=True))
+        
+    return data,timeStamp
 
 if __name__ == '__main__':
+    print("Testing RCom Module")
     printDevicesConnected()
     ser = createSerialConnection("Périphérique série USB", baud=115200, timeout=5)
-    print(getAllSensorData())
+    data_1, timestamp_1 = getAllSensorData(ser)
+    time.sleep(1)
+    data_2, timestamp_2 = getAllSensorData(ser)
+    print("Data 1:", data_1[0])
+    print("Timestamps:", timestamp_1, timestamp_2)

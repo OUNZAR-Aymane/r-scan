@@ -13,6 +13,7 @@ QPushButton:pressed {
     background-color: #c45a40; 
 }
 
+
 #modeButton {
     height: 80px;
     width: 50px;
@@ -27,8 +28,6 @@ QPushButton:pressed {
 }
 
 
-
-
 #recordButton {
     background-color: none;
 }
@@ -40,12 +39,6 @@ QPushButton:pressed {
     margin: 0;
 }
 
-
-
-#gl {
-    border-radius : 10px;
-    padding : 20px;
-}
 
 #title {
     background-color : #e66347;
@@ -92,18 +85,47 @@ QCheckBox#powerSwitch::indicator {
 
 /* OFF */
 QCheckBox#powerSwitch::indicator:unchecked {
-    image: url("icons/switch_off.svg");
+    image: url("interface/icons/switch_off.svg");
 }
 
 /* ON */
 QCheckBox#powerSwitch::indicator:checked {
-    image: url("icons/switch_on.svg");
+    image: url("interface/icons/switch_on.svg");
 }
 QCheckBox#powerSwitch::indicator:unchecked {
-    image: url("icons/switch_off.svg");
+    image: url("interface/icons/switch_off.svg");
 }
 
 /* ON */
 QCheckBox#powerSwitch::indicator:checked {
-    image: url("icons/switch_on.svg");
+    image: url("interface/icons/switch_on.svg");
+}
+
+#videoFrame{
+    border-radius: 20px;
+    background-color: #e66347;
+}
+#videoContainer{
+    border-radius: 20px;
+}
+
+#alphaSlider{
+    width: 50px;
+    height: 300px;
+}
+
+#alphaSlider::groove:vertical {
+    background-color: #e66347;
+    width: 10px;
+    height: 200px;
+    margin : 25px 0;
+    border-radius: 5px;
+}
+#alphaSlider::handle:vertical {
+    background: #4bd29b;
+    width: 40px;
+    height : 40px;
+    margin: -20px -20px;
+    border-radius: 20px;
+    border: 2px solid white;
 }
