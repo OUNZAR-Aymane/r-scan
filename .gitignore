@@ -84,3 +84,4 @@ CMakeLists.txt.user*
 
 env/
 __pycache__/
+video_clips/
