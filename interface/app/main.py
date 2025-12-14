@@ -9,11 +9,19 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QVBoxLayout,
     QCheckBox,
-    QSizePolicy
+    QSizePolicy,
+    QLineEdit,
+    QSpinBox,
+    QFormLayout,
+    QDialogButtonBox,
+    QDialog,
+    QFileDialog,
 )
 from interface.custom_widgets.VideoFrame import VideoFrame
-from PySide6.QtCore import QSize, Qt, Signal, Slot
+from PySide6.QtCore import QSize, Qt, Signal, Slot, QTimer, QTime
 from PySide6.QtGui import QFontDatabase, QIcon, QPixmap
+import os
+from interface.app import settings
 
 #app = QApplication()
 #loader = QUiLoader()
@@ -80,6 +88,11 @@ class MainWindow(QMainWindow):
         screenshot_button.setIcon(QIcon("interface/icons/screenshot.png"))
         screenshot_button.setToolTip("Screenshot")
 
+        def take_screenshot():
+            self.video_frame.takeScreenshot()
+
+        screenshot_button.clicked.connect(take_screenshot)
+
         saved_clips_button = QPushButton()
         btns.append(saved_clips_button)
         saved_clips_button.setIcon(QIcon("interface/icons/bookmark.png"))
@@ -114,14 +127,14 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.left_container)
 
 
-        video_frame = VideoFrame()
-        video_frame.setObjectName("videoFrame")
+        self.video_frame = VideoFrame()
+        self.video_frame.setObjectName("videoFrame")
         video_container = QWidget()
         video_container.setObjectName("videoContainer")
         video_layout = QVBoxLayout()
         video_layout.setContentsMargins(0, 0, 0, 0)
         video_layout.setSpacing(0)
-        video_layout.addWidget(video_frame)
+        video_layout.addWidget(self.video_frame)
         video_container.setLayout(video_layout)
         layout.addWidget(video_container)
 
@@ -138,11 +151,19 @@ class MainWindow(QMainWindow):
         settings_button.setIcon(QIcon("interface/icons/settings.png"))
         settings_button.setToolTip("Settings")
 
+        def open_settings():
+            # Pass references so the settings window can modify parameters
+            self.settings_dialog = SettingsDialog(self)
+            self.settings_dialog.exec()
+
+        settings_button.clicked.connect(open_settings)
+    
+
         alpha_slider = QSlider()
         alpha_slider.setMinimum(0)
         alpha_slider.setMaximum(100)
         alpha_slider.setObjectName("alphaSlider")
-        alpha_slider.valueChanged.connect(lambda value: video_frame.setAlpha(value / 100.0))
+        alpha_slider.valueChanged.connect(lambda value: self.video_frame.setAlpha(value / 100.0))
 
         record_icon = QIcon("interface/icons/record.png")
         stop_icon = QIcon("interface/icons/stop.png")
@@ -155,15 +176,38 @@ class MainWindow(QMainWindow):
         record_button.setIcon(record_icon)
         record_button.setToolTip("Record")
 
-        def toggle_recording(checked, video_frame):
+        # Recording elapsed time label and timer
+        self.record_timer_label = QLabel("00:00")
+        self.record_timer_label.setObjectName("recordTimerLabel")
+        self.record_timer_label.setAlignment(Qt.AlignCenter)
+        self.record_timer_label.setFixedWidth(80)
+        self.record_timer_label.hide()  # hidden when not recording
+
+        self._record_elapsed = QTime(0, 0, 0)
+        self._record_timer = QTimer(self)
+        self._record_timer.setInterval(1000)  # tick every second
+
+        def update_record_time():
+            self._record_elapsed = self._record_elapsed.addSecs(1)
+            self.record_timer_label.setText(self._record_elapsed.toString("mm:ss"))
+
+        self._record_timer.timeout.connect(update_record_time)
+
+        def toggle_recording(checked):
             if checked:
                 record_button.setIcon(stop_icon)
-                video_frame.startRecording()
+                self.video_frame.startRecording()
+                self._record_elapsed = QTime(0, 0, 0)
+                self.record_timer_label.setText("00:00")
+                self.record_timer_label.show()
+                self._record_timer.start()
             else:
                 record_button.setIcon(record_icon)
-                video_frame.stopRecording()
+                self.video_frame.stopRecording()
+                self._record_timer.stop()
+                self.record_timer_label.hide()
 
-        record_button.toggled.connect(lambda checked: toggle_recording(checked, video_frame))
+        record_button.toggled.connect(toggle_recording)
 
         freq_container = QWidget()
         freq_container.setObjectName('freqContainer')
@@ -207,12 +251,13 @@ class MainWindow(QMainWindow):
 
         def refresh_buttons():
             v = spin_box.value()
+            self.video_frame.th.sensor_thread.target_freq = v
             plusBtn.setEnabled(v < spin_box.maximum())
             minusBtn.setEnabled(v > spin_box.minimum())
 
         plusBtn.clicked.connect(lambda: bump(1))
         minusBtn.clicked.connect(lambda: bump(-1))
-        spin_box.valueChanged.connect(lambda _: refresh_buttons())
+        spin_box.valueChanged.connect(refresh_buttons)
         refresh_buttons()
 
 
@@ -225,6 +270,7 @@ class MainWindow(QMainWindow):
 
         self.right_bar.addStretch(1)
         self.right_bar.addWidget(record_button, 0, Qt.AlignCenter)
+        self.right_bar.addWidget(self.record_timer_label, 0, Qt.AlignCenter)
         self.right_bar.addStretch(2)
 
         self.right_bar.addWidget(alpha_slider, 0, Qt.AlignCenter)
@@ -260,6 +306,177 @@ class MainWindow(QMainWindow):
         self.right_container.setMaximumWidth(max_col)
         super().resizeEvent(event)
 
+class SettingsDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__()
+        self.setWindowTitle("Settings")
+        # Keep the settings window modest in size and disable maximize
+        self.setWindowFlag(Qt.WindowMaximizeButtonHint, False)
+        self.resize(520, 440)
+        self.setMinimumSize(480, 360)
+        self.sensor_thread = parent.video_frame.th.sensor_thread
+        self.video_thread = parent.video_frame.th
+
+        form_layout = QFormLayout()
+        form_layout.setLabelAlignment(Qt.AlignRight)
+        form_layout.setHorizontalSpacing(14)
+        form_layout.setVerticalSpacing(12)
+
+        def browse_folder_clips():
+            dir_path = QFileDialog.getExistingDirectory(self, "Select Video Clips Folder", os.path.abspath("video_clips"))
+            if dir_path:
+                self.video_path_edit.setText(dir_path)
+        
+        def browse_folder_screenshots():
+            dir_path = QFileDialog.getExistingDirectory(self, "Select Screenshots Folder", os.path.abspath("screenshots"))
+            if dir_path:
+                self.screenshot_path_edit.setText(dir_path)
+
+
+        # Video clips save path
+        self.video_path_edit = QLineEdit(self)
+
+        default_video_dir = getattr(self.video_thread, "video_dir", os.path.abspath("video_clips"))
+        self.video_path_edit.setText(default_video_dir)
+        self.browse_button_clips = QPushButton("Browse", self)
+        self.browse_button_clips.clicked.connect(browse_folder_clips)
+        self.clips_layout = QHBoxLayout()
+        self.clips_layout.addWidget(self.video_path_edit)
+        self.clips_layout.addWidget(self.browse_button_clips)
+        form_layout.addRow("Video clips folder:", self.clips_layout)
+
+        # Screenshots save path (not yet wired, but configurable)
+        self.screenshot_path_edit = QLineEdit(self)
+        default_screenshot_dir = getattr(self.video_thread, "screenshot_dir", os.path.abspath("screenshots"))
+        self.screenshot_path_edit.setText(default_screenshot_dir)
+        self.screenshots_layout = QHBoxLayout()
+        self.browse_button_screenshots = QPushButton("Browse", self)
+        self.browse_button_screenshots.clicked.connect(browse_folder_screenshots)
+        self.screenshots_layout.addWidget(self.screenshot_path_edit)
+        self.screenshots_layout.addWidget(self.browse_button_screenshots)
+        form_layout.addRow("Screenshots folder:", self.screenshots_layout)
+
+
+        # Interpolation output height/width
+        self.out_h_spin = QSpinBox(self)
+        self.out_h_spin.setRange(8, 1024)
+        self.out_h_spin.setValue(getattr(self.sensor_thread, "grid_size")[0])
+        form_layout.addRow("Interpolation out_h:", self.out_h_spin)
+
+        self.out_w_spin = QSpinBox(self)
+        self.out_w_spin.setRange(8, 1024)
+        self.out_w_spin.setValue(getattr(self.sensor_thread, "grid_size")[1])
+        form_layout.addRow("Interpolation out_w:", self.out_w_spin)
+
+        # Interpolation spline degrees kx, ky
+        self.kx_spin = QSpinBox(self)
+        self.kx_spin.setRange(1, 5)
+        self.kx_spin.setValue(getattr(self.sensor_thread, "kx"))
+        form_layout.addRow("Spline degree kx:", self.kx_spin)
+
+        self.ky_spin = QSpinBox(self)
+        self.ky_spin.setRange(1, 5)
+        self.ky_spin.setValue(getattr(self.sensor_thread, "ky"))
+        form_layout.addRow("Spline degree ky:", self.ky_spin)
+
+        # Buttons
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, self)
+        buttons.accepted.connect(self.apply_and_close)
+        buttons.rejected.connect(self.close)
+
+        main_layout = QVBoxLayout()
+        main_layout.addLayout(form_layout)
+        main_layout.addWidget(buttons)
+
+        self.setLayout(main_layout)
+        # Local styling to stay in-theme without touching global QSS
+        self.setStyleSheet(
+            """
+            QLabel {
+                color: #333;
+                font-size: 14px;
+            }
+            QLineEdit, QSpinBox {
+                border: 1px solid #e66347;
+                border-radius: 10px;
+                padding: 8px 10px;
+                font-size: 14px;
+                color: #333;
+            }
+            QSpinBox::up-button, QSpinBox::down-button {
+                background: #e66347;
+                border: none;
+                width: 22px;
+                margin: 3px 4px;
+                border-radius: 6px;
+            }
+            QSpinBox::up-button:pressed, QSpinBox::down-button:pressed {
+                background: #c45a40;
+            }
+            QSpinBox::up-arrow {
+                image: url(interface/icons/arrow-up.svg);
+                width: 10px;
+                height: 10px;
+            }
+            QSpinBox::down-arrow {
+                image: url(interface/icons/arrow-down.svg);
+                width: 10px;
+                height: 10px;
+            }
+
+            QLineEdit:focus, QSpinBox:focus {
+                border-color: #4bd29b;
+            }
+            QDialogButtonBox QPushButton {
+                background-color: #4bd29b;
+                color: white;
+                border-radius: 10px;
+                padding: 10px 16px;
+                min-width: 96px;
+            }
+            QDialogButtonBox QPushButton:pressed {
+                background-color: #37986f;
+            }
+            QPushButton {
+                font-size: 14px;
+                padding: 6px 12px;
+                border-radius: 8px;
+                margin : 4px;
+            }
+            """
+        )
+
+    def apply_and_close(self):
+        # Update video directory
+        video_dir = self.video_path_edit.text().strip() or "video_clips"
+        if not os.path.isabs(video_dir):
+            video_dir = os.path.abspath(video_dir)
+        self.video_thread.video_dir = video_dir
+
+        # Update (placeholder) screenshot directory
+        screenshot_dir = self.screenshot_path_edit.text().strip() or "screenshots"
+        if not os.path.isabs(screenshot_dir):
+            screenshot_dir = os.path.abspath(screenshot_dir)
+        self.video_thread.screenshot_dir = screenshot_dir
+
+        # Update interpolation parameters
+        out_h = self.out_h_spin.value()
+        out_w = self.out_w_spin.value()
+        self.sensor_thread.grid_size = (out_h, out_w)
+        self.sensor_thread.kx = self.kx_spin.value()
+        self.sensor_thread.ky = self.ky_spin.value()
+
+        # Persist to settings file
+        settings.set("video_dir", video_dir)
+        settings.set("screenshot_dir", screenshot_dir)
+        settings.set("grid_size_h", out_h)
+        settings.set("grid_size_w", out_w)
+        settings.set("kx", self.kx_spin.value())
+        settings.set("ky", self.ky_spin.value())
+        settings.save()
+
+        self.close()
+
 
 
 
@@ -269,7 +486,7 @@ app.setApplicationName("R-Scan")
 app.setWindowIcon(QIcon("interface/icons/logo.png"))
 
 
-font_path = "interface/fonts/Raleway/static/Raleway-bold.ttf"  # <-- Use the correct path to your font
+font_path = "interface/fonts/Raleway/static/Raleway-bold.ttf"
 font_id = QFontDatabase.addApplicationFont(font_path)
 
 
@@ -283,7 +500,22 @@ else:
     print(f"Successfully loaded font families: {font_families}")
 
 app.setStyle("Fusion")
-app.setStyleSheet(styles) 
+app.setStyleSheet(styles)
+
+# Load persisted settings
+settings.load()
+
 window = MainWindow()
+
+# Apply loaded settings to threads
+window.video_frame.th.video_dir = settings.get("video_dir")
+window.video_frame.th.screenshot_dir = settings.get("screenshot_dir")
+window.video_frame.th.sensor_thread.grid_size = (
+    settings.get("grid_size_h"),
+    settings.get("grid_size_w"),
+)
+window.video_frame.th.sensor_thread.kx = settings.get("kx")
+window.video_frame.th.sensor_thread.ky = settings.get("ky")
+
 window.showMaximized()
 app.exec()

@@ -129,3 +129,10 @@ QCheckBox#powerSwitch::indicator:checked {
     border-radius: 20px;
     border: 2px solid white;
 }
+
+#recordTimerLabel {
+    background: red;
+    border-radius: 10px;
+    font-size: 25px;
+    padding: 4px;
+}

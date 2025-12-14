@@ -4,18 +4,21 @@ import threading
 import numpy as np
 from collections import deque
 from scipy.interpolate import RectBivariateSpline
+from scipy import signal
 from .rcom import createSerialConnection, getAllSensorData
+import matplotlib.pyplot as plt
+
 # -----------------------------
 # Config
 # -----------------------------
 SENSOR_RATE_HZ = 1000.0          # 1 kHz
 SENSOR_DT = 1.0 / SENSOR_RATE_HZ
-BUFFER_SECONDS = 5.0             # keep last 5 s of sensor data
-WINDOW_SECONDS = 0.03            # use last 30 ms of data for each frame
 GRID_SIZE = (64, 64)             # resolution of the field grid
 N_ROWS = 5
 N_COLS = 7
-
+DURATION_MS = 100          # run for 10 seconds in main test      
+WINDOW = 20        # samples
+BUFFER_LEN = 100   # samples
 now = time.perf_counter
 
 # -----------------------------
@@ -26,29 +29,51 @@ N_SENSORS = 35  # e.g. 5x7 array of sensors
 
 
 # rolling buffer of (timestamp, values)
-sensor_buffer = deque(maxlen=int(SENSOR_RATE_HZ * BUFFER_SECONDS))
+sensor_buffer = deque(maxlen=int(SENSOR_RATE_HZ))  # store last 10 seconds of data
 
 running = True
 
-"""
 def read_sensor():
-    raw = np.random.rand(N_ROWS * N_COLS)  # placeholder
-    return raw.reshape(N_ROWS, N_COLS)     # shape (5, 7)
-"""
+    with open("simulation_values\RSCAN_ValeursSimulées_sur100ms_avecBruitDeMesure.txt", "r") as f:
+        lines = f.readlines()
+    values_per_sensor = np.zeros((N_COLS * N_ROWS, DURATION_MS))  # assuming 100 time points per sensor
+    for i, line in enumerate(lines):
+        numerical_part = line.split("={")[1].strip()
+        values_str = numerical_part.rstrip('}').split(',' )
+        values_str = values_str[:-1] + values_str[-1].split('};')[:-1]  # remove first empty element
+        sensor_values = [float(v.strip()) for v in values_str]
+        values_per_sensor[i] = np.array(sensor_values)
+    return values_per_sensor
+
+
+def extract_targetFrequency_fft(data, sampling_rate=SENSOR_RATE_HZ, target_freq=50):
+    # FFT
+    fft = np.fft.fft(data)
+    freqs = np.fft.fftfreq(len(data), 1/sampling_rate)
+    
+    # Find the bin closest to 50Hz
+    target_bin = np.argmin(np.abs(freqs - target_freq))     
+    
+    # Get magnitude at 50Hz
+    magnitude = 2 * np.abs(fft[target_bin]) / len(data)
+
+    return magnitude
 
 def sensor_loop():
-    next_time = now()
+    t_start = now()
     while running:
-        ts = now()
-        values_matrix = sensor_data_matrix()   # shape (5, 7)
-        sensor_buffer.append((ts, values_matrix))
+        t_process = now() - t_start
 
-        next_time += SENSOR_DT
-        sleep_time = next_time - now()
-        if sleep_time > 0:
-            time.sleep(sleep_time)
-        else:
-            next_time = now()
+        values_per_sensor = read_sensor()
+        magnitudes = np.zeros(N_SENSORS)
+
+        start_index = int(t_process * SENSOR_RATE_HZ) % BUFFER_LEN
+        idx = (start_index + np.arange(WINDOW)) % BUFFER_LEN
+
+        for i in range(N_SENSORS):
+            window = values_per_sensor[i, idx]
+            magnitudes[i] = extract_targetFrequency_fft(window)
+        sensor_buffer.append(magnitudes)
 
 def sensor_data_matrix():
     ser = createSerialConnection("Périphérique série USB", baud=115200, timeout=5)
@@ -62,10 +87,9 @@ def sensor_data_matrix():
 # -----------------------------
 # Sensor processing utilities
 # -----------------------------
-def get_samples_for_frame(t_frame, window=WINDOW_SECONDS):
-    t_start = t_frame - window
-    samples = [vals for (t, vals) in sensor_buffer if t_start <= t <= t_frame]
-    return samples
+def get_magnitudes_for_frame():
+    magnitudes = sensor_buffer[-1] if sensor_buffer else np.zeros(N_SENSORS)
+    return magnitudes.reshape(N_ROWS, N_COLS)
 
 def compute_field_matrix(samples):
     """
@@ -135,3 +159,13 @@ def overlay_heatmap_on_frame(frame, heatmap, alpha=0.5):
     blended = cv2.addWeighted(heatmap_resized, alpha, frame, 1 - alpha, 0)
     return blended
 
+if __name__ == '__main__':
+    data = read_sensor()[0]
+    #data = np.array([47553,64221,74604,77683,73158,61472,43769,21781,-2339,-26229,-47553,-64221,-74604,-77683,-73158,-61472,-43769,-21781,2339,26229])
+    print(data)
+    magnitude = extract_targetFrequency_fft(data)
+    print("Magnitude:", magnitude)
+    plt.figure()
+    plt.plot(data, label='Original')
+    plt.legend()
+    plt.show()
