@@ -10,6 +10,7 @@ SETTINGS_FILE = os.path.join(os.path.dirname(__file__), "settings.json")
 DEFAULTS = {
     "video_dir": os.path.abspath("video_clips"),
     "screenshot_dir": os.path.abspath("screenshots"),
+    "csv_dir": os.path.abspath("csv"),
     "grid_size_h": 64,
     "grid_size_w": 64,
     "kx": 3,

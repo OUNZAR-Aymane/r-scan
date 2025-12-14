@@ -1,12 +1,12 @@
-import threading
 import cv2
-import sys
 import os
+import csv
 import numpy as np
 from collections import deque
 import datetime
 import time
 from scipy.interpolate import RectBivariateSpline
+from interface.util import rcom
 from PySide6.QtWidgets import  QWidget, QLabel, QApplication, QSizePolicy
 from PySide6.QtCore import QThread, Qt, Signal, Slot, QSize, QRectF, QTimer
 from PySide6.QtGui import QImage, QPixmap, QPainterPath, QPixmap, QPainter, QPen
@@ -47,6 +47,8 @@ class VideoThread(QThread):
             os.makedirs(video_dir, exist_ok=True)
             filename = os.path.join(video_dir, f"{timestamp}.avi")
             out = cv2.VideoWriter(filename, fourcc, fps, (frame_width, frame_height))
+            # Start CSV logging with same filename
+            self.sensor_thread.start_logging(timestamp)
             return out
         
         out = None
@@ -68,6 +70,8 @@ class VideoThread(QThread):
                         out.write(blended)
                 elif out is not None and out.isOpened():
                     out.release()
+                    # Stop CSV logging when video stops
+                    self.sensor_thread.stop_logging()
                     out = None
                 # https://stackoverflow.com/a/55468544/6622587
                 rgbImage = cv2.cvtColor(blended, cv2.COLOR_BGR2RGB)
@@ -101,15 +105,18 @@ class VideoThread(QThread):
         self.terminate()
 
 class SensorThread(QThread):
+    # Signal emitted when card connection status changes (True=connected, False=disconnected)
+    cardConnectionChanged = Signal(bool)
+
     def __init__(self):
         super().__init__()
-        self.now =  time.perf_counter
+        self.now = time.perf_counter
         self.sensor_rate_hz = 1000
         self.n_cols = 7
         self.n_rows = 5
         self.n_sensors = self.n_cols * self.n_rows
         self.window = 20
-        self.buffer_len = 1000 
+        self.buffer_len = 1000
         self.duration_ms = 100
         self.grid_size = (64, 64)
         self.kx = 3
@@ -119,27 +126,53 @@ class SensorThread(QThread):
         self.ys = np.linspace(1, self.n_rows, self.n_rows)  # 5 points in Y
         self.xs = np.linspace(1, self.n_cols, self.n_cols)  # 7 points in X
 
+        # Card reading mode
+        self.use_card = False  # Set to True to read from real card
+        self.card_connected = False
+        self._serial_connection = None
+
+        # CSV directory (can be overridden from settings)
+        self.csv_dir = os.path.abspath("csv")
+
+        # CSV logging for card data (only during recording)
+        self._csv_file = None
+        self._csv_writer = None
+        self._is_logging = False
+        self._last_logged_timestamp = -1  # Track last written timestamp to avoid duplicates
+
     def run(self):
         self.isRunning=True
         self.sensor_loop()
 
     def sensor_loop(self):
         t_start = self.now()
+        
+        simulated_data = self.read_simulatd_data()
+
+        # Try to connect to card if use_card is enabled
+        if self.use_card:
+            self._try_connect_card()
+        
         while self.isRunning:
             t_process = self.now() - t_start
 
-            values_per_sensor = self.read_sensor()
+            # Choose data source based on mode and connection status
+            if self.use_card and self.card_connected:
+                values_per_sensor = self.read_sensor_from_card()
+                if values_per_sensor is None:
+                    # Card read failed, fallback to simulation
+                    values_per_sensor = self.sensor_loop_simulation(simulated_data, t_process)
+            else:
+                values_per_sensor = self.sensor_loop_simulation(simulated_data, t_process)
+            
             magnitudes = np.zeros(self.n_sensors)
 
-            start_index = int(t_process * self.sensor_rate_hz) % 100
-            idx = (start_index + np.arange(self.window)) % 100
-
             for i in range(self.n_sensors):
-                window = values_per_sensor[i, idx]
-                magnitudes[i] = self.extract_targetFrequency_fft(window)
+                magnitudes[i] = self.extract_targetFrequency_fft(values_per_sensor[i])
             self.buffer.append(magnitudes)
 
-    def read_sensor(self):
+    def read_simulatd_data(self,):
+        """Read sensor data from simulation file (TXT)."""
         with open("simulation_values\RSCAN_ValeursSimulées_sur100ms_avecBruitDeMesure.txt", "r") as f:
             lines = f.readlines()
         values_per_sensor = np.zeros((self.n_cols * self.n_rows, self.duration_ms))  # assuming 100 time points per sensor
@@ -151,6 +184,140 @@ class SensorThread(QThread):
             values_per_sensor[i] = np.array(sensor_values)
         return values_per_sensor
     
+    def sensor_loop_simulation(self, values_per_sensor, t_process):
+        start_index = int(t_process * self.sensor_rate_hz) % 100
+        idx = (start_index + np.arange(self.window)) % 100
+        window = np.zeros((self.n_sensors, self.window))
+        for i in range(self.n_sensors):
+            window[i] = values_per_sensor[i, idx]
+        return window
+
+
+    def _try_connect_card(self):
+        """Attempt to connect to the sensor card. Returns True if successful."""
+        try:
+            self._serial_connection = rcom.createSerialConnection(
+                "Périphérique série USB", baud=115200, timeout=5
+            )
+            self.card_connected = True
+            self.cardConnectionChanged.emit(True)
+            return True
+        except Exception as e:
+            self.card_connected = False
+            self.cardConnectionChanged.emit(False)
+            self._serial_connection = None
+            return False
+
+    def start_logging(self, base_filename: str):
+        """Start CSV logging with same name as video file."""
+        if self._is_logging:
+            return
+        try:
+            os.makedirs(self.csv_dir, exist_ok=True)
+            csv_path = os.path.join(self.csv_dir, f"{base_filename}.csv")
+            self._csv_file = open(csv_path, "w", newline="")
+            self._csv_writer = csv.writer(self._csv_file)
+            # Write header
+            header = ["timestamp"] + [f"sensor_{i}" for i in range(self.n_sensors)]
+            self._csv_writer.writerow(header)
+            self._is_logging = True
+            self._last_logged_timestamp = -1  # Reset for new session
+            print(f"Started logging to {csv_path}")
+        except Exception as e:
+            print(f"Error starting CSV logging: {e}")
+            self._is_logging = False
+
+    def stop_logging(self):
+        """Stop CSV logging and close file."""
+        if self._csv_file:
+            try:
+                self._csv_file.close()
+                print("Stopped logging")
+            except Exception as e:
+                print(f"Error closing CSV file: {e}")
+        self._csv_file = None
+        self._csv_writer = None
+        self._is_logging = False
+
+    def read_sensor_from_card(self):
+        """Read sensor data from the real card via serial connection.
+        
+        Returns data in the same format as sensor_loop_simulation() for pipeline compatibility.
+        Also logs the data to CSV with timestamp from the card.
+        """
+        if self._serial_connection is None:
+            return None
+        
+        try:
+            data, timestamp = rcom.getAllSensorData(self._serial_connection)
+            # data is a list of NbAquisition lists, each with NbCellule values
+            # We need to convert to shape (n_sensors, n_acquisitions)
+            
+            n_acquisitions = len(data)
+            n_cells = len(data[0]) if data else 0
+            
+            if n_cells != self.n_sensors:
+                print(f"Warning: Expected {self.n_sensors} sensors, got {n_cells}")
+            
+            # Convert to numpy array: shape (n_sensors, n_acquisitions)
+            # data[i][j] = acquisition i, sensor j
+            # We want values_per_sensor[sensor_idx, acquisition_idx]
+            values_per_sensor = np.zeros((self.n_sensors, n_acquisitions))
+            for acq_idx in range(n_acquisitions):
+                for sensor_idx in range(min(n_cells, self.n_sensors)):
+                    values_per_sensor[sensor_idx, acq_idx] = data[acq_idx][sensor_idx]
+            
+            # Log to CSV
+            self._log_to_csv(timestamp, values_per_sensor)
+            
+            return values_per_sensor
+            
+        except Exception as e:
+            print(f"Error reading from card: {e}")
+            self.card_connected = False
+            self.cardConnectionChanged.emit(False)
+            return None
+
+    def _log_to_csv(self, last_timestamp, values_per_sensor):
+        """Log sensor data to CSV file with individual timestamps per acquisition.
+        
+        Args:
+            last_timestamp: Timestamp of the last (most recent) acquisition from the card
+            values_per_sensor: Array of shape (n_sensors, n_acquisitions)
+                               where acquisitions are ordered oldest to newest
+        
+        Each acquisition is 1ms apart, so we calculate individual timestamps
+        by subtracting from the last timestamp. Only new data (not already logged)
+        is written.
+        """
+        if not self._is_logging or self._csv_writer is None:
+            return
+        try:
+            n_acquisitions = values_per_sensor.shape[1]
+            
+            # Calculate timestamp for each acquisition
+            # last_timestamp is for the newest (last) acquisition
+            # Acquisitions are 1ms apart
+            for acq_idx in range(n_acquisitions):
+                # Oldest acquisition is at index 0, newest at n_acquisitions-1
+                # So timestamp for acq_idx = last_timestamp - (n_acquisitions - 1 - acq_idx)
+                acq_timestamp = last_timestamp - (n_acquisitions - 1 - acq_idx)
+                
+                # Skip if this timestamp was already logged
+                if acq_timestamp <= self._last_logged_timestamp:
+                    continue
+                
+                row = [acq_timestamp] + list(values_per_sensor[:, acq_idx])
+                self._csv_writer.writerow(row)
+            
+            # Update last logged timestamp
+            self._last_logged_timestamp = last_timestamp
+            
+            # Flush to ensure data is written
+            self._csv_file.flush()
+        except Exception as e:
+            print(f"Error logging to CSV: {e}")
+
     def extract_targetFrequency_fft(self, data):
         # FFT
         fft = np.fft.fft(data)

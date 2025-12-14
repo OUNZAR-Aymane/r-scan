@@ -1,8 +1,9 @@
 {
-  "video_dir": "C:/Users/ounza/Downloads",
-  "screenshot_dir": "C:/Users/ounza/Downloads",
-  "grid_size_h": 200,
-  "grid_size_w": 200,
+  "video_dir": "C:/Users/ounza/IMT/A2/cmd-entrp/projet-r-scan/video_clips",
+  "screenshot_dir": "C:/Users/ounza/IMT/A2/cmd-entrp/projet-r-scan/screenshots",
+  "grid_size_h": 300,
+  "grid_size_w": 300,
   "kx": 3,
-  "ky": 3
+  "ky": 3,
+  "csv_dir": "C:\\Users\\ounza\\IMT\\A2\\cmd-entrp\\projet-r-scan\\csv"
 }

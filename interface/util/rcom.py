@@ -40,13 +40,11 @@ def getAllSensorData(ser : serial.Serial):
     """Récupère les données du capteur"""
     send_bytes("D0 00 00 44 01 04 04 00", ser)
     output  = ser.read(2815)
-    print(len(output))
 
     offset = 8
     timeStamp = int.from_bytes(output[0+offset:3+offset],"little", signed=False)
     NbAquisition = int.from_bytes(output[4+offset:5+offset],"little", signed=False)
     NbCellule = output[6+offset]
-    print(NbAquisition,NbCellule)
     data = []
 
     for i in range(NbAquisition):

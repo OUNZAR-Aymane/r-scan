@@ -4,6 +4,23 @@ QWidget {
     font-family: 'Raleway'
 }
 
+/* QMessageBox styling */
+QMessageBox {
+    background-color: white;
+}
+QMessageBox QLabel {
+    color: #333333;
+    font-size: 14px;
+}
+QMessageBox QPushButton {
+    background-color: #4bd29b;
+    color: white;
+    min-width: 80px;
+    padding: 8px 16px;
+}
+QMessageBox QPushButton:pressed {
+    background-color: #37986f;
+}
 
 QPushButton {
     background-color: #e66347;
@@ -15,9 +32,10 @@ QPushButton:pressed {
 
 
 #modeButton {
-    height: 80px;
-    width: 50px;
-    font-size : 20px
+    height: 50px;
+    min-width: 100px;
+    font-size: 20px;
+    padding: 8px 16px;
 }
 
 #infoButton, #settingsButton {
@@ -71,35 +89,6 @@ QPushButton:pressed {
     font-size: 80px;
 }
 
-QCheckBox#powerSwitch::indicator {
-    width: 76px;
-    height: 40px;
-    border: none;
-}
-
-QCheckBox#powerSwitch::indicator {
-    width: 76px;                  /* same as fixed size in code */
-    height: 40px;
-    border: none;
-}
-
-/* OFF */
-QCheckBox#powerSwitch::indicator:unchecked {
-    image: url("interface/icons/switch_off.svg");
-}
-
-/* ON */
-QCheckBox#powerSwitch::indicator:checked {
-    image: url("interface/icons/switch_on.svg");
-}
-QCheckBox#powerSwitch::indicator:unchecked {
-    image: url("interface/icons/switch_off.svg");
-}
-
-/* ON */
-QCheckBox#powerSwitch::indicator:checked {
-    image: url("interface/icons/switch_on.svg");
-}
 
 #videoFrame{
     border-radius: 20px;
@@ -136,3 +125,54 @@ QCheckBox#powerSwitch::indicator:checked {
     font-size: 25px;
     padding: 4px;
 }
+
+/* Card status label */
+#cardStatusLabel {
+    font-size: 20px;
+    font-weight: bold;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: transparent;
+}
+#cardStatusLabel[status="connected"] {
+    color: #4bd29b;
+}
+#cardStatusLabel[status="disconnected"] {
+    color: #e66347;
+}
+
+/* Connect card button */
+#connectCardButton {
+    background-color: #4bd29b;
+    color: white;
+    font-size: 16px;
+    height: 50px;
+    min-width: 100px;
+    padding: 8px 16px;
+}
+#connectCardButton:hover {
+    background-color: #5ae2ab;
+}
+#connectCardButton:pressed {
+    background-color: #37986f;
+}
+#connectCardButton:disabled {
+    background-color: #a0a0a0;
+    color: #666666;
+}
+
+/* CSV toggle button - active state */
+#csvToggleButton {
+    height: 50px;
+    min-width: 100px;
+    font-size: 20px;
+    padding: 8px 16px;
+}
+
+#csvToggleButton:checked {
+    background-color: #4bd29b;
+}
+#csvToggleButton:checked:pressed {
+    background-color: #37986f;
+}
+

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QDialog,
     QFileDialog,
+    QMessageBox,
 )
 from interface.custom_widgets.VideoFrame import VideoFrame
 from PySide6.QtCore import QSize, Qt, Signal, Slot, QTimer, QTime
@@ -50,21 +51,13 @@ class MainWindow(QMainWindow):
         self.left_bar.setContentsMargins(0, 0, 0, 0)
         self.left_bar.setSpacing(18)
 
+
         logo = QLabel()
         logo = QLabel()
         pixmap = QPixmap("interface/icons/logo.png")
         logo.setPixmap(pixmap)
         logo.setScaledContents(True)
         logo.setMaximumSize(90, 90) 
-
-
-        field_button = QCheckBox()
-        field_button.setObjectName("powerSwitch")
-        field_button.setTristate(False)
-        field_button.setChecked(True)
-        field_button.setFixedSize(76, 40)
-
-
 
 
         mode_button = QPushButton("Passive")
@@ -78,10 +71,25 @@ class MainWindow(QMainWindow):
         mode_button.toggled.connect(update_label)
 
 
-        download_button = QPushButton()
-        btns.append(download_button)
-        download_button.setIcon(QIcon("interface/icons/download.png"))
-        download_button.setToolTip("Download")
+        csv_button = QPushButton("CSV Off")
+        csv_button.setObjectName("csvToggleButton")
+        csv_button.setCheckable(True)
+        csv_button.setToolTip("Toggle CSV logging")
+
+        def toggle_csv_logging(checked):
+            sensor_thread = self.video_frame.th.sensor_thread
+            if checked:
+                import datetime
+                timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+                sensor_thread.start_logging(timestamp)
+                csv_button.setText("CSV On")
+                csv_button.setStyleSheet("background-color: #4bd29b")
+            else:
+                sensor_thread.stop_logging()
+                csv_button.setText("CSV Off")
+                csv_button.setStyleSheet("background-color: #e66347")
+
+        csv_button.toggled.connect(toggle_csv_logging)
 
         screenshot_button = QPushButton()
         btns.append(screenshot_button)
@@ -93,17 +101,17 @@ class MainWindow(QMainWindow):
 
         screenshot_button.clicked.connect(take_screenshot)
 
-        saved_clips_button = QPushButton()
-        btns.append(saved_clips_button)
-        saved_clips_button.setIcon(QIcon("interface/icons/bookmark.png"))
-        saved_clips_button.setToolTip("Saved clips")
-
-
         info_button = QPushButton()
         btns.append(info_button)
         info_button.setObjectName("infoButton")
         info_button.setIcon(QIcon("interface/icons/info.png"))
         info_button.setToolTip("Info")
+
+        def show_info():
+            self.info_dialog = InfoDialog(self)
+            self.info_dialog.exec()
+
+        info_button.clicked.connect(show_info)
 
 
         r_scan = QLabel("R-scan")
@@ -111,15 +119,28 @@ class MainWindow(QMainWindow):
         r_scan.setAlignment(Qt.AlignCenter)
         r_scan.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         r_scan.setObjectName("R-scan")
+
+        # Card connection status label
+        self.card_status_label = QLabel("● Simulation")
+        self.card_status_label.setObjectName("cardStatusLabel")
+        self.card_status_label.setAlignment(Qt.AlignCenter)
+        self.card_status_label.setFixedHeight(40)
+        self.card_status_label.setProperty("status", "disconnected")
+
+        # Connect to card button
+        self.connect_card_button = QPushButton("Connecter")
+        self.connect_card_button.setObjectName("connectCardButton")
+        self.connect_card_button.setToolTip("Connecter à la carte capteur")
+        self.connect_card_button.clicked.connect(self._try_connect_card)
         
-        self.left_bar.addWidget(logo)
-        self.left_bar.addWidget(field_button)
-        self.left_bar.addWidget(mode_button)
-        self.left_bar.addWidget(download_button)
-        self.left_bar.addWidget(screenshot_button)
-        self.left_bar.addWidget(saved_clips_button)
-        self.left_bar.addWidget(info_button)
-        self.left_bar.addWidget(r_scan)
+        self.left_bar.addWidget(logo, 0, Qt.AlignHCenter)
+        self.left_bar.addWidget(mode_button, 0, Qt.AlignHCenter)
+        self.left_bar.addWidget(csv_button, 0, Qt.AlignHCenter)
+        self.left_bar.addWidget(screenshot_button, 0, Qt.AlignHCenter)
+        self.left_bar.addWidget(info_button, 0, Qt.AlignHCenter)
+        self.left_bar.addWidget(self.card_status_label, 0, Qt.AlignHCenter)
+        self.left_bar.addWidget(self.connect_card_button, 0, Qt.AlignHCenter)
+        self.left_bar.addWidget(r_scan, 0, Qt.AlignHCenter)
         
         
 
@@ -129,6 +150,10 @@ class MainWindow(QMainWindow):
 
         self.video_frame = VideoFrame()
         self.video_frame.setObjectName("videoFrame")
+        
+        # Connect card status signal to update label
+        self.video_frame.th.sensor_thread.cardConnectionChanged.connect(self._update_card_status)
+        
         video_container = QWidget()
         video_container.setObjectName("videoContainer")
         video_layout = QVBoxLayout()
@@ -165,8 +190,8 @@ class MainWindow(QMainWindow):
         alpha_slider.setObjectName("alphaSlider")
         alpha_slider.valueChanged.connect(lambda value: self.video_frame.setAlpha(value / 100.0))
 
-        record_icon = QIcon("interface/icons/record.png")
-        stop_icon = QIcon("interface/icons/stop.png")
+        record_icon = QIcon("interface/icons/record.svg")
+        stop_icon = QIcon("interface/icons/stop.svg")
 
 
         record_button = QPushButton()
@@ -298,7 +323,35 @@ class MainWindow(QMainWindow):
         root.setLayout(layout)
         self.setCentralWidget(root)
         self.setWindowTitle("R-Scan")
-    
+
+    def _update_card_status(self, connected: bool):
+        """Update the card connection status label and button."""
+        if connected:
+            self.card_status_label.setText("● Carte connectée")
+            self.card_status_label.setProperty("status", "connected")
+            self.connect_card_button.setText("Connecté")
+            self.connect_card_button.setEnabled(False)
+        else:
+            self.card_status_label.setText("● Simulation")
+            self.card_status_label.setProperty("status", "disconnected")
+            self.connect_card_button.setText("Connecter")
+            self.connect_card_button.setEnabled(True)
+        # Force style refresh
+        self.card_status_label.style().unpolish(self.card_status_label)
+        self.card_status_label.style().polish(self.card_status_label)
+
+    def _try_connect_card(self):
+        """Attempt to connect to the sensor card."""
+        sensor_thread = self.video_frame.th.sensor_thread
+        sensor_thread.use_card = True
+        success = sensor_thread._try_connect_card()
+        if not success:
+            QMessageBox.warning(
+                self,
+                "Connexion échouée",
+                "Aucune carte capteur trouvée.\n\nVérifiez que la carte est branchée et réessayez.",
+                QMessageBox.Ok
+            )
         
     def resizeEvent(self, event):
         max_col = int(self.width() * 0.15)
@@ -356,6 +409,21 @@ class SettingsDialog(QDialog):
         self.screenshots_layout.addWidget(self.browse_button_screenshots)
         form_layout.addRow("Screenshots folder:", self.screenshots_layout)
 
+        # CSV save path
+        def browse_folder_csv():
+            dir_path = QFileDialog.getExistingDirectory(self, "Select CSV Folder", os.path.abspath("csv"))
+            if dir_path:
+                self.csv_path_edit.setText(dir_path)
+
+        self.csv_path_edit = QLineEdit(self)
+        default_csv_dir = getattr(self.sensor_thread, "csv_dir", os.path.abspath("csv"))
+        self.csv_path_edit.setText(default_csv_dir)
+        self.csv_layout = QHBoxLayout()
+        self.browse_button_csv = QPushButton("Browse", self)
+        self.browse_button_csv.clicked.connect(browse_folder_csv)
+        self.csv_layout.addWidget(self.csv_path_edit)
+        self.csv_layout.addWidget(self.browse_button_csv)
+        form_layout.addRow("CSV folder:", self.csv_layout)
 
         # Interpolation output height/width
         self.out_h_spin = QSpinBox(self)
@@ -459,6 +527,12 @@ class SettingsDialog(QDialog):
             screenshot_dir = os.path.abspath(screenshot_dir)
         self.video_thread.screenshot_dir = screenshot_dir
 
+        # Update CSV directory
+        csv_dir = self.csv_path_edit.text().strip() or "csv"
+        if not os.path.isabs(csv_dir):
+            csv_dir = os.path.abspath(csv_dir)
+        self.sensor_thread.csv_dir = csv_dir
+
         # Update interpolation parameters
         out_h = self.out_h_spin.value()
         out_w = self.out_w_spin.value()
@@ -469,6 +543,7 @@ class SettingsDialog(QDialog):
         # Persist to settings file
         settings.set("video_dir", video_dir)
         settings.set("screenshot_dir", screenshot_dir)
+        settings.set("csv_dir", csv_dir)
         settings.set("grid_size_h", out_h)
         settings.set("grid_size_w", out_w)
         settings.set("kx", self.kx_spin.value())
@@ -478,7 +553,81 @@ class SettingsDialog(QDialog):
         self.close()
 
 
+class InfoDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Aide - R-Scan")
+        self.setWindowFlag(Qt.WindowMaximizeButtonHint, False)
+        self.resize(500, 450)
+        self.setMinimumSize(450, 400)
 
+        layout = QVBoxLayout()
+        layout.setSpacing(16)
+        layout.setContentsMargins(20, 20, 20, 20)
+
+        # Title
+        title = QLabel("Guide des boutons")
+        title.setStyleSheet("font-size: 22px; font-weight: bold; color: #e66347;")
+        title.setAlignment(Qt.AlignCenter)
+        layout.addWidget(title)
+
+        # Button descriptions
+        buttons_info = [
+            ("interface/icons/logo.png", "Logo R-Scan", "Logo de l'application R-Scan"),
+            ("interface/icons/screenshot.png", "Screenshot", "Prendre une capture d'écran de la vidéo actuelle"),
+            ("interface/icons/settings.png", "Paramètres", "Configurer les dossiers de sauvegarde et les paramètres d'interpolation"),
+            ("interface/icons/record.svg", "Enregistrer", "Démarrer/arrêter l'enregistrement vidéo avec CSV"),
+            ("interface/icons/info.png", "Info", "Afficher cette aide"),
+        ]
+
+        for icon_path, name, description in buttons_info:
+            row = QHBoxLayout()
+            row.setSpacing(12)
+
+            icon_label = QLabel()
+            icon_label.setPixmap(QPixmap(icon_path).scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            icon_label.setFixedSize(50, 50)
+            row.addWidget(icon_label)
+
+            text_layout = QVBoxLayout()
+            text_layout.setSpacing(2)
+
+            name_label = QLabel(name)
+            name_label.setStyleSheet("font-size: 16px; font-weight: bold; color: #333;")
+            text_layout.addWidget(name_label)
+
+            desc_label = QLabel(description)
+            desc_label.setStyleSheet("font-size: 13px; color: #666;")
+            desc_label.setWordWrap(True)
+            text_layout.addWidget(desc_label)
+
+            row.addLayout(text_layout, 1)
+            layout.addLayout(row)
+
+        # Additional info for toggle buttons
+        layout.addSpacing(10)
+        toggle_info = QLabel(
+            "<b>Boutons à bascule :</b><br>"
+            "• <b>Passive/Active</b> : Change le mode de détection<br>"
+            "• <b>CSV Off/On</b> : Active/désactive l'enregistrement CSV des données capteur<br>"
+            "• <b>Connecter</b> : Tente de se connecter à la carte capteur"
+        )
+        toggle_info.setStyleSheet("font-size: 13px; color: #333; background: #f5f5f5; padding: 12px; border-radius: 8px;")
+        toggle_info.setWordWrap(True)
+        layout.addWidget(toggle_info)
+
+        layout.addStretch()
+
+        # Close button
+        close_btn = QPushButton("Fermer")
+        close_btn.clicked.connect(self.close)
+        close_btn.setStyleSheet(
+            "background-color: #4bd29b; color: white; font-size: 14px; "
+            "padding: 10px 24px; border-radius: 10px;"
+        )
+        layout.addWidget(close_btn, 0, Qt.AlignCenter)
+
+        self.setLayout(layout)
 
 
 app = QApplication()
@@ -510,6 +659,7 @@ window = MainWindow()
 # Apply loaded settings to threads
 window.video_frame.th.video_dir = settings.get("video_dir")
 window.video_frame.th.screenshot_dir = settings.get("screenshot_dir")
+window.video_frame.th.sensor_thread.csv_dir = settings.get("csv_dir")
 window.video_frame.th.sensor_thread.grid_size = (
     settings.get("grid_size_h"),
     settings.get("grid_size_w"),
