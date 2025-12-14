@@ -1,3 +1,8 @@
+# Main application window for R-Scan
+# Sets up the GUI layout, buttons, and interactions.
+# Uses PySide6 for the interface.
+
+# Imports
 from PySide6.QtWidgets import (
     QApplication, 
     QMainWindow, 
@@ -30,12 +35,14 @@ from interface.app import settings
 #file.open(QFile.ReadOnly)
 #file.close()
 
-
+# Load QSS styles
 with open('interface/app/app.qss', "r", encoding="utf-8") as f:
     styles = f.read()
 
-
+# Main application window
 class MainWindow(QMainWindow):
+    """Main application window for R-Scan. 
+    This loads the GUI layout, buttons, and interactions."""
 
     def __init__(self):
         super().__init__()
@@ -46,12 +53,13 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(16)
 
+        #### BARRE LATERALE GAUCHE ####
         self.left_container = QWidget()
         self.left_bar = QVBoxLayout() 
         self.left_bar.setContentsMargins(0, 0, 0, 0)
         self.left_bar.setSpacing(18)
 
-
+        # R-Scan logo
         logo = QLabel()
         logo = QLabel()
         pixmap = QPixmap("interface/icons/logo.png")
@@ -59,24 +67,26 @@ class MainWindow(QMainWindow):
         logo.setScaledContents(True)
         logo.setMaximumSize(90, 90) 
 
-
+        # Mode toggle button
         mode_button = QPushButton("Passive")
         mode_button.setObjectName("modeButton")
         mode_button.setCheckable(True)
 
-        def update_label(checked):
+        def update_label(checked : bool):
+            """Update the passive or Active sensor mode based on its state. (Just a visual toggle.)"""
             mode_button.setText("Active" if checked else "Passive")
             mode_button.setStyleSheet("background-color : #4bd29b" if checked else "background-color : #e66347")
 
         mode_button.toggled.connect(update_label)
 
-
+        # CSV logging toggle button
         csv_button = QPushButton("CSV Off")
         csv_button.setObjectName("csvToggleButton")
         csv_button.setCheckable(True)
         csv_button.setToolTip("Toggle CSV logging")
 
         def toggle_csv_logging(checked):
+            """Start or stop CSV logging in the sensor thread."""
             sensor_thread = self.video_frame.th.sensor_thread
             if checked:
                 import datetime
@@ -91,16 +101,19 @@ class MainWindow(QMainWindow):
 
         csv_button.toggled.connect(toggle_csv_logging)
 
+        # Screenshot button
         screenshot_button = QPushButton()
         btns.append(screenshot_button)
         screenshot_button.setIcon(QIcon("interface/icons/screenshot.png"))
         screenshot_button.setToolTip("Screenshot")
 
         def take_screenshot():
+            """Take a screenshot of the current video frame."""
             self.video_frame.takeScreenshot()
 
         screenshot_button.clicked.connect(take_screenshot)
 
+        # Info button
         info_button = QPushButton()
         btns.append(info_button)
         info_button.setObjectName("infoButton")
@@ -108,12 +121,13 @@ class MainWindow(QMainWindow):
         info_button.setToolTip("Info")
 
         def show_info():
+            """Show the info dialog."""
             self.info_dialog = InfoDialog(self)
             self.info_dialog.exec()
 
         info_button.clicked.connect(show_info)
 
-
+        # R-scan label
         r_scan = QLabel("R-scan")
         r_scan.setFixedHeight(40)
         r_scan.setAlignment(Qt.AlignCenter)
@@ -142,12 +156,11 @@ class MainWindow(QMainWindow):
         self.left_bar.addWidget(self.connect_card_button, 0, Qt.AlignHCenter)
         self.left_bar.addWidget(r_scan, 0, Qt.AlignHCenter)
         
-        
-
         self.left_container.setLayout(self.left_bar)
         layout.addWidget(self.left_container)
-
-
+        
+        
+        ##### VIDEO FRAME IN THE CENTER ####
         self.video_frame = VideoFrame()
         self.video_frame.setObjectName("videoFrame")
         
@@ -163,13 +176,14 @@ class MainWindow(QMainWindow):
         video_container.setLayout(video_layout)
         layout.addWidget(video_container)
 
-
+        ##### BARRE LATERALE DROITE ####
         self.right_container = QWidget()
         self.right_bar = QVBoxLayout()
         self.right_bar.setAlignment(Qt.AlignCenter)
         self.right_bar.setContentsMargins(0, 0, 0, 0)
         self.right_bar.setSpacing(18)
 
+        # Settings button
         settings_button = QPushButton()
         settings_button.setObjectName("settingsButton")
         btns.append(settings_button)
@@ -177,13 +191,14 @@ class MainWindow(QMainWindow):
         settings_button.setToolTip("Settings")
 
         def open_settings():
+            """Open the settings dialog."""
             # Pass references so the settings window can modify parameters
             self.settings_dialog = SettingsDialog(self)
             self.settings_dialog.exec()
 
         settings_button.clicked.connect(open_settings)
     
-
+        # Alpha slider
         alpha_slider = QSlider()
         alpha_slider.setMinimum(0)
         alpha_slider.setMaximum(100)
@@ -193,7 +208,7 @@ class MainWindow(QMainWindow):
         record_icon = QIcon("interface/icons/record.svg")
         stop_icon = QIcon("interface/icons/stop.svg")
 
-
+        # Record button
         record_button = QPushButton()
         record_button.setObjectName("recordButton")
         record_button.setCheckable(True)
@@ -213,12 +228,14 @@ class MainWindow(QMainWindow):
         self._record_timer.setInterval(1000)  # tick every second
 
         def update_record_time():
+            """Update the recording elapsed time label every second."""
             self._record_elapsed = self._record_elapsed.addSecs(1)
             self.record_timer_label.setText(self._record_elapsed.toString("mm:ss"))
 
         self._record_timer.timeout.connect(update_record_time)
 
         def toggle_recording(checked):
+            """Start or stop video recording with CSV data."""
             if checked:
                 record_button.setIcon(stop_icon)
                 self.video_frame.startRecording()
@@ -234,6 +251,7 @@ class MainWindow(QMainWindow):
 
         record_button.toggled.connect(toggle_recording)
 
+        # Frequency control container
         freq_container = QWidget()
         freq_container.setObjectName('freqContainer')
         freq_container.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Minimum)
@@ -248,6 +266,7 @@ class MainWindow(QMainWindow):
         title_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         title_label.setObjectName("title")
 
+        # Frequency spin box
         spin_box = QDoubleSpinBox()
         spin_box.setButtonSymbols(QDoubleSpinBox.NoButtons) 
         spin_box.setAlignment(Qt.AlignCenter)
@@ -271,10 +290,12 @@ class MainWindow(QMainWindow):
 
 
         def bump(sign):
+            """Increment or decrement the frequency spin box value."""
             step = spin_box.singleStep()
             spin_box.setValue(spin_box.value() + sign*step)
 
         def refresh_buttons():
+            """Enable or disable the plus and minus buttons based on spin box value."""
             v = spin_box.value()
             self.video_frame.th.sensor_thread.target_freq = v
             plusBtn.setEnabled(v < spin_box.maximum())
@@ -306,6 +327,7 @@ class MainWindow(QMainWindow):
 
         icon_size = QSize(80, 80)
 
+        # Set icon sizes and button sizes for all buttons in btns
         for btn in btns:
             btn.setIconSize(icon_size)
             btn.setFixedSize(icon_size.width() + 12, icon_size.height() + 12)
@@ -354,12 +376,17 @@ class MainWindow(QMainWindow):
             )
         
     def resizeEvent(self, event):
+        """Adjust side container widths on window resize."""
         max_col = int(self.width() * 0.15)
         self.left_container.setMaximumWidth(max_col)
         self.right_container.setMaximumWidth(max_col)
         super().resizeEvent(event)
 
+
+
 class SettingsDialog(QDialog):
+    """Settings dialog to configure save paths and interpolation parameters."""
+
     def __init__(self, parent=None):
         super().__init__()
         self.setWindowTitle("Settings")
@@ -376,11 +403,13 @@ class SettingsDialog(QDialog):
         form_layout.setVerticalSpacing(12)
 
         def browse_folder_clips():
+            """Open a folder dialog to select the video clips save path."""
             dir_path = QFileDialog.getExistingDirectory(self, "Select Video Clips Folder", os.path.abspath("video_clips"))
             if dir_path:
                 self.video_path_edit.setText(dir_path)
         
         def browse_folder_screenshots():
+            """Open a folder dialog to select the screenshots save path."""
             dir_path = QFileDialog.getExistingDirectory(self, "Select Screenshots Folder", os.path.abspath("screenshots"))
             if dir_path:
                 self.screenshot_path_edit.setText(dir_path)
@@ -411,6 +440,7 @@ class SettingsDialog(QDialog):
 
         # CSV save path
         def browse_folder_csv():
+            """Open a folder dialog to select the CSV save path."""
             dir_path = QFileDialog.getExistingDirectory(self, "Select CSV Folder", os.path.abspath("csv"))
             if dir_path:
                 self.csv_path_edit.setText(dir_path)
@@ -515,7 +545,8 @@ class SettingsDialog(QDialog):
         )
 
     def apply_and_close(self):
-        # Update video directory
+        """Apply settings to threads and persist them."""
+        # Update video clips directory
         video_dir = self.video_path_edit.text().strip() or "video_clips"
         if not os.path.isabs(video_dir):
             video_dir = os.path.abspath(video_dir)
@@ -554,6 +585,8 @@ class SettingsDialog(QDialog):
 
 
 class InfoDialog(QDialog):
+    """Information dialog showing button functionalities."""
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Aide - R-Scan")
@@ -580,6 +613,7 @@ class InfoDialog(QDialog):
             ("interface/icons/info.png", "Info", "Afficher cette aide"),
         ]
 
+        # Create button info rows
         for icon_path, name, description in buttons_info:
             row = QHBoxLayout()
             row.setSpacing(12)
@@ -630,15 +664,15 @@ class InfoDialog(QDialog):
         self.setLayout(layout)
 
 
+# -------------------------------------------------#
+#               Application setup                  #
+# -------------------------------------------------#
 app = QApplication()
 app.setApplicationName("R-Scan")
 app.setWindowIcon(QIcon("interface/icons/logo.png"))
 
-
 font_path = "interface/fonts/Raleway/static/Raleway-bold.ttf"
 font_id = QFontDatabase.addApplicationFont(font_path)
-
-
 
 
 if font_id == -1:

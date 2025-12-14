@@ -14,6 +14,8 @@ from PySide6.QtGui import QImage, QPixmap, QPainterPath, QPixmap, QPainter, QPen
 #from util.overlay import overlay_images
 
 class VideoThread(QThread):
+    """Video capture and processing thread. Emits frames with heatmap overlay."""
+
     changePixmap = Signal(QImage)
 
     def __init__(self, saveVideo=False):
@@ -32,12 +34,14 @@ class VideoThread(QThread):
             self.size = size
 
     def run(self):
+        """Main video capture and processing loop."""
         self.isRunning=True
         self.sensor_thread.start()
 
         cap = cv2.VideoCapture(0)
 
         def videoWriter(cap):
+            """Initialize VideoWriter for saving video clips."""
             frame_width = int(cap.get(3))
             frame_height = int(cap.get(4))
             fps = cap.get(cv2.CAP_PROP_FPS) if cap.get(cv2.CAP_PROP_FPS) > 0 else 30.0
@@ -99,12 +103,14 @@ class VideoThread(QThread):
         return blended       
     
     def stop(self):
+        """Stop the video thread and sensor thread cleanly."""
         self.isRunning=False
         self.sensor_thread.stop()
         self.quit()
         self.terminate()
 
 class SensorThread(QThread):
+    """Thread to read sensor data from card or simulation, process it, and provide magnitudes."""
     # Signal emitted when card connection status changes (True=connected, False=disconnected)
     cardConnectionChanged = Signal(bool)
 
@@ -141,10 +147,12 @@ class SensorThread(QThread):
         self._last_logged_timestamp = -1  # Track last written timestamp to avoid duplicates
 
     def run(self):
+        """Main sensor reading and processing loop."""
         self.isRunning=True
         self.sensor_loop()
 
     def sensor_loop(self):
+        """Main loop to read sensor data and process it."""
         t_start = self.now()
         
         simulated_data = self.read_simulatd_data()
@@ -185,6 +193,7 @@ class SensorThread(QThread):
         return values_per_sensor
     
     def sensor_loop_simulation(self, values_per_sensor, t_process):
+        """Get a sliding window of simulated sensor data based on elapsed time."""
         start_index = int(t_process * self.sensor_rate_hz) % 100
         idx = (start_index + np.arange(self.window)) % 100
         window = np.zeros((self.n_sensors, self.window))
@@ -319,6 +328,11 @@ class SensorThread(QThread):
             print(f"Error logging to CSV: {e}")
 
     def extract_targetFrequency_fft(self, data):
+        """ 
+        Extract magnitude at target frequency using FFT. 
+        data: 1D array of sensor values over time (length = window)
+        Returns: magnitude at target frequency
+        """
         # FFT
         fft = np.fft.fft(data)
         freqs = np.fft.fftfreq(len(data), 1/self.sensor_rate_hz)
@@ -332,6 +346,7 @@ class SensorThread(QThread):
         return magnitude
     
     def get_magnitudes_for_frame(self):
+        """Get the latest magnitudes reshaped as 2D grid for current frame."""
         magnitudes = self.buffer[-1] if self.buffer else np.zeros(self.n_sensors)
         return magnitudes.reshape(self.n_rows, self.n_cols)
     
@@ -353,6 +368,7 @@ class SensorThread(QThread):
         return Z_new
     
     def field_to_colormap(self, field_grid, vmin=None, vmax=None):
+        """ Convert field grid to heatmap using JET colormap. """
         if field_grid is None:
             return None
 
@@ -374,6 +390,7 @@ class SensorThread(QThread):
         return heatmap
     
     def stop(self):
+        """Stop the sensor thread cleanly."""
         self.isRunning=False
         self.quit()
         self.terminate()               
@@ -382,6 +399,7 @@ class SensorThread(QThread):
 
 
 class VideoFrame(QLabel):
+    """Custom QLabel to display video frames with rounded corners and recording/screenshot borders."""
     sizeChanged = Signal(QSize)
 
     def __init__(self):
@@ -396,18 +414,22 @@ class VideoFrame(QLabel):
         self.th.start()
     
     def startRecording(self):
+        """Start recording the video."""
         self.recording = True
         self.th.saveVideo = True
     def stopRecording(self):
+        """Stop recording the video."""
         self.recording = False
         self.th.saveVideo = False
     
     @Slot(QImage)
     def setImage(self, image):
+        """Set the current image to display."""
         self._img = image
         self.update()  # triggers paintEvent()
 
     def paintEvent(self, e):
+        """Custom paint event to draw video frame with rounded corners and optional borders."""
         p = QPainter(self)
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
         p.setRenderHint(QPainter.Antialiasing, True)
@@ -431,6 +453,7 @@ class VideoFrame(QLabel):
             p.drawPixmap(-dx, -dy, scaled)
 
         def drawBorder(Qt_color):
+            """Draw a rounded border with the specified Qt color."""
             # Draw red border
             border_width = 8  # Adjust thickness as needed
             pen = QPen(Qt_color, border_width)
@@ -454,17 +477,19 @@ class VideoFrame(QLabel):
 
 
     def resizeEvent(self, e):
+        """Handle resize event and emit sizeChanged signal."""
         super().resizeEvent(e)
         self.sizeChanged.emit(self.size())
 
     def closeEvent(self, e):
-        # stop the camera thread cleanly
+        """Handle close event to stop the camera thread cleanly."""
         if self.th.isRunning():
             self.th.stop()
             self.th.wait()
         super().closeEvent(e)
 
     def setAlpha(self, alpha):
+        """Set the alpha blending factor for heatmap overlay."""
         self.th.alpha = alpha
 
     def takeScreenshot(self):
@@ -482,5 +507,6 @@ class VideoFrame(QLabel):
         QTimer.singleShot(300, self._clearScreenshotBorder)
 
     def _clearScreenshotBorder(self):
+        """Clear the screenshot border after a delay."""
         self.taking_screenshot = False
         self.update()
