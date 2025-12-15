@@ -667,39 +667,45 @@ class InfoDialog(QDialog):
 # -------------------------------------------------#
 #               Application setup                  #
 # -------------------------------------------------#
-app = QApplication()
-app.setApplicationName("R-Scan")
-app.setWindowIcon(QIcon("interface/icons/logo.png"))
 
-font_path = "interface/fonts/Raleway/static/Raleway-bold.ttf"
-font_id = QFontDatabase.addApplicationFont(font_path)
+def main():
+    """Main function to start the R-Scan application."""
+    app = QApplication()
+    app.setApplicationName("R-Scan")
+    app.setWindowIcon(QIcon("interface/icons/logo.png"))
+
+    font_path = "interface/fonts/Raleway/static/Raleway-bold.ttf"
+    font_id = QFontDatabase.addApplicationFont(font_path)
 
 
-if font_id == -1:
-    print(f"Error: Could not load font from {font_path}")
-else:
-    # This is a crucial check!
-    font_families = QFontDatabase.applicationFontFamilies(font_id)
-    print(f"Successfully loaded font families: {font_families}")
+    if font_id == -1:
+        print(f"Error: Could not load font from {font_path}")
+    else:
+        # This is a crucial check!
+        font_families = QFontDatabase.applicationFontFamilies(font_id)
+        print(f"Successfully loaded font families: {font_families}")
 
-app.setStyle("Fusion")
-app.setStyleSheet(styles)
+    app.setStyle("Fusion")
+    app.setStyleSheet(styles)
 
-# Load persisted settings
-settings.load()
+    # Load persisted settings
+    settings.load()
 
-window = MainWindow()
+    window = MainWindow()
 
-# Apply loaded settings to threads
-window.video_frame.th.video_dir = settings.get("video_dir")
-window.video_frame.th.screenshot_dir = settings.get("screenshot_dir")
-window.video_frame.th.sensor_thread.csv_dir = settings.get("csv_dir")
-window.video_frame.th.sensor_thread.grid_size = (
-    settings.get("grid_size_h"),
-    settings.get("grid_size_w"),
-)
-window.video_frame.th.sensor_thread.kx = settings.get("kx")
-window.video_frame.th.sensor_thread.ky = settings.get("ky")
+    # Apply loaded settings to threads
+    window.video_frame.th.video_dir = settings.get("video_dir")
+    window.video_frame.th.screenshot_dir = settings.get("screenshot_dir")
+    window.video_frame.th.sensor_thread.csv_dir = settings.get("csv_dir")
+    window.video_frame.th.sensor_thread.grid_size = (
+        settings.get("grid_size_h"),
+        settings.get("grid_size_w"),
+    )
+    window.video_frame.th.sensor_thread.kx = settings.get("kx")
+    window.video_frame.th.sensor_thread.ky = settings.get("ky")
 
-window.showMaximized()
-app.exec()
+    window.showMaximized()
+    app.exec()
+
+if __name__ == "__main__":
+    main()
